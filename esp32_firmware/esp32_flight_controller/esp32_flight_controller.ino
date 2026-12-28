@@ -89,7 +89,9 @@ unsigned long lastGasDebounceTime = 0;
 int stableFireState = 0;
 int lastRawFireState = 0;
 unsigned long lastFireDebounceTime = 0;
-const unsigned long DEBOUNCE_DELAY_MS = 18;
+int lastSentGasState = -1;
+int lastSentFireState = -1;
+const unsigned long DEBOUNCE_DELAY_MS = 12;
 
 // Zamanlayicilar ve LED uyarisi (cift yonlu haberlesme)
 unsigned long lastSendMs  = 0;
@@ -182,7 +184,7 @@ void scanI2CBus() {
   }
 }
 
-bool initADXL345() {
+bool initADXL345(bool runBusScan = false) {
   uint8_t candidates[2] = { ADXL_ADDR_PRIMARY, ADXL_ADDR_ALT };
   for (int i = 0; i < 2; i++) {
     uint8_t devId = adxlReadRegister(candidates[i], ADXL_REG_DEVID);
@@ -198,8 +200,10 @@ bool initADXL345() {
       return true;
     }
   }
-  Serial.println("[HATA] ADXL345 bulunamadi!");
-  scanI2CBus();
+  if (runBusScan) {
+    Serial.println("[HATA] ADXL345 bulunamadi!");
+    scanI2CBus();
+  }
   return false;
 }
 
@@ -331,7 +335,7 @@ void setup() {
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   Wire.setClock(100000);
   delay(50);
-  adxlReady = initADXL345();
+  adxlReady = initADXL345(true);
 
   // Baslangicta kisa kalibrasyon (kart duz tutuluyorsa baslangic acisini al)
   if (adxlReady) {
@@ -344,7 +348,8 @@ void setup() {
     Serial.printf("[KALIBRASYON] Baslangic sifir noktasi: Pitch=%.1f, Roll=%.1f\n", pitchOffset, rollOffset);
   }
 
-  // Wi-Fi baslat
+  // Wi-Fi baslat (uyku modunu kapat -> WebSocket her zaman <10ms hizli kalsin)
+  WiFi.setSleep(false);
 #if USE_AP_MODE
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASS);
@@ -379,16 +384,15 @@ void loop() {
 
   unsigned long now = millis();
 
-  // Sensor baglanmadiysa her 2 saniyede bir tekrar dene ve I2C hattini tara
-  if (!adxlReady && (now - lastRetryMs >= 2000)) {
-    lastRetryMs = now;
-    adxlReady = initADXL345();
-  }
-
-  // 40 Hz veri okuma ve yayinlama
-  if (now - lastSendMs >= SEND_INTERVAL_MS) {
+  // Buton durumu degistigi AN (0 ms beklemeden) veya her 25 ms'de bir paket gonder
+  bool buttonChanged = (stableGasState != lastSentGasState) || (stableFireState != lastSentFireState);
+  if (buttonChanged || (now - lastSendMs >= SEND_INTERVAL_MS)) {
     lastSendMs = now;
-    updateSensorAndAngles();
+    lastSentGasState = stableGasState;
+    lastSentFireState = stableFireState;
+    if (adxlReady) {
+      updateSensorAndAngles();
+    }
 
     float pitch = constrain(filteredPitch - pitchOffset, -85.0f, 85.0f);
     float roll  = constrain(filteredRoll  - rollOffset,  -85.0f, 85.0f);

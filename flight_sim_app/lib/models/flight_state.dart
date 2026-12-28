@@ -45,6 +45,7 @@ class FlightState {
     required this.throttle,
     required this.gasActive,
     required this.fireActive,
+    required this.onGround,
     required this.crashed,
     required this.crashReason,
     required this.score,
@@ -66,6 +67,7 @@ class FlightState {
   double throttle; // 0.0 .. 1.0
   bool gasActive;
   bool fireActive;
+  bool onGround;
   bool crashed;
   String crashReason;
   int score;
@@ -86,14 +88,15 @@ class FlightState {
   }
 
   factory FlightState.initial() => FlightState(
-        position: const Vec3(0.0, 26.0, -175.0),
+        position: const Vec3(0.0, 2.0, -205.0),
         yaw: 0.0,
         pitch: 0.0,
         roll: 0.0,
-        speed: 30.0,
-        throttle: 0.35,
+        speed: 0.0,
+        throttle: 0.0,
         gasActive: false,
         fireActive: false,
+        onGround: true,
         crashed: false,
         crashReason: '',
         score: 0,

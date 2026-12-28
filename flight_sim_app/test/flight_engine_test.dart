@@ -72,9 +72,33 @@ void main() {
       expect(map.findCollision(engine.state.position, 2.5), isNull);
     });
 
+    test('plane starts parked on runway and takes off with gas + pitch up', () {
+      final map = CityMap.generate(seed: 42);
+      final engine = FlightPhysicsEngine(map: map);
+
+      expect(engine.state.onGround, isTrue);
+      expect(engine.state.speed, equals(0.0));
+
+      for (int i = 0; i < 90; i++) {
+        engine.step(
+          dt: 1 / 60,
+          targetPitchDeg: 15,
+          targetRollDeg: 0,
+          gasPressed: true,
+        );
+      }
+
+      expect(engine.state.onGround, isFalse);
+      expect(engine.state.position.y, greaterThan(4.0));
+      expect(engine.state.crashed, isFalse);
+    });
+
     test('gas button accelerates plane and roll turns heading', () {
       final map = CityMap.generate(seed: 42);
       final engine = FlightPhysicsEngine(map: map);
+      engine.state.onGround = false;
+      engine.state.position = const Vec3(0, 30, -150);
+      engine.state.speed = 30.0;
       final initialSpeed = engine.state.speed;
       final initialYaw = engine.state.yaw;
 

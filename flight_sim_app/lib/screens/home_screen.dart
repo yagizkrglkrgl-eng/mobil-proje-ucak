@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/telemetry_data.dart';
@@ -21,7 +22,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _urlController = TextEditingController(text: widget.wsService.url);
+    final initialUrl = (kIsWeb && Uri.base.scheme == 'https')
+        ? 'wss://${Uri.base.host}:${Uri.base.port}'
+        : widget.wsService.url;
+    _urlController = TextEditingController(text: initialUrl);
     widget.wsService.addListener(_onWsUpdate);
   }
 
@@ -240,6 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
             spacing: 8,
             runSpacing: 6,
             children: <Widget>[
+              _quickAddressChip('PC Köprü (HTTPS)', 'wss://192.168.1.100:8080'),
               _quickAddressChip('ESP32 AP', 'ws://192.168.4.1:81'),
               _quickAddressChip('PC Mock Test', 'ws://127.0.0.1:81'),
             ],

@@ -438,6 +438,41 @@ class _FlightScreenState extends State<FlightScreen>
                     ),
                     const Spacer(),
 
+                    // 3b. Pistte kalkis yonlendirmesi
+                    if (st.onGround && !st.crashed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC0B1320),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: st.speed >= FlightPhysicsEngine.takeoffSpeed
+                                  ? const Color(0xFF22C55E)
+                                  : const Color(0xFFF97316),
+                              width: 1.4,
+                            ),
+                          ),
+                          child: Text(
+                            st.speed >= FlightPhysicsEngine.takeoffSpeed
+                                ? 'KALKIŞ HIZI! Burnu yukarı kaldır'
+                                : 'PİSTTE HAZIR • Kalkış için GAZ butonuna basılı tut',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: st.speed >= FlightPhysicsEngine.takeoffSpeed
+                                  ? const Color(0xFF86EFAC)
+                                  : const Color(0xFFFDBA74),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+
                     // 4. Dokunmatik Kontroller (Simulasyon veya sensörsüz cihazda)
                     if ((showTouchStick || showTouchButtons) && !st.crashed)
                       Padding(

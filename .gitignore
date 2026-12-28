@@ -8,7 +8,8 @@ flight_sim_app/ios/Flutter/ephemeral/
 flight_sim_app/ios/Pods/
 flight_sim_app/windows/flutter/ephemeral/
 
-# Python / IDE / OS
+# Python / IDE / OS / Local TLS certs
+tools/*.pem
 __pycache__/
 *.pyc
 .DS_Store

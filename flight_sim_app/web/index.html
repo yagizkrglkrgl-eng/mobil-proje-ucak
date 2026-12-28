@@ -41,10 +41,86 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>flight_sim_app</title>
+  <title>3D Uçuş Simülatörü (ESP32-S3)</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    window.__phoneAccelX = 0;
+    window.__phoneAccelY = 0;
+    window.__phoneAccelZ = 9.8;
+    window.__phoneAccelOk = false;
+    window.__phoneMotionStarted = false;
+
+    window.startPhoneMotionListener = function() {
+      if (window.__phoneMotionStarted) return;
+      window.__phoneMotionStarted = true;
+      window.addEventListener('devicemotion', function(e) {
+        var a = e.accelerationIncludingGravity;
+        if (a && a.x !== null && a.y !== null && a.z !== null) {
+          var angle = 0;
+          if (typeof window.orientation === 'number') {
+            angle = window.orientation;
+          } else if (screen && screen.orientation && typeof screen.orientation.angle === 'number') {
+            angle = screen.orientation.angle;
+          }
+          var sx = a.x;
+          var sy = a.y;
+          if (angle === 90) {
+            sx = -a.y;
+            sy = a.x;
+          } else if (angle === -90 || angle === 270) {
+            sx = a.y;
+            sy = -a.x;
+          } else if (angle === 180 || angle === -180) {
+            sx = -a.x;
+            sy = -a.y;
+          }
+          window.__phoneAccelX = sx;
+          window.__phoneAccelY = sy;
+          window.__phoneAccelZ = a.z;
+          window.__phoneAccelOk = true;
+        }
+      });
+    };
+
+    window.requestPhoneMotionPermission = function(ev) {
+      if (ev) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+      var btn = document.getElementById('ios-motion-btn');
+      if (btn) btn.textContent = 'İzin isteniyor (' + location.protocol + ')...';
+
+      if (typeof DeviceMotionEvent !== 'undefined' &&
+          typeof DeviceMotionEvent.requestPermission === 'function') {
+        DeviceMotionEvent.requestPermission().then(function(state) {
+          if (state === 'granted') {
+            window.startPhoneMotionListener();
+            if (btn) btn.style.display = 'none';
+          } else if (btn) {
+            btn.textContent = 'Durum: ' + state + ' (Safariyi kapatıp yeni sekmede aç)';
+          }
+        }).catch(function(err) {
+          if (btn) btn.textContent = 'Hata: ' + (err && err.message ? err.message : err);
+        });
+      } else {
+        window.startPhoneMotionListener();
+        if (btn) btn.style.display = 'none';
+      }
+    };
+  </script>
 </head>
 <body>
+  <button id="ios-motion-btn" onclick="window.requestPhoneMotionPermission(event)" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:auto;background:#0284c7;color:#fff;border:2px solid #7dd3fc;border-radius:999px;padding:12px 20px;font:700 14px -apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.55);cursor:pointer;">
+    Telefon İvmeölçerini Aç (İzin Ver)
+  </button>
+  <script>
+    if (typeof DeviceMotionEvent !== 'undefined' &&
+        typeof DeviceMotionEvent.requestPermission === 'function') {
+      document.getElementById('ios-motion-btn').style.display = 'block';
+    } else {
+      window.startPhoneMotionListener();
+    }
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

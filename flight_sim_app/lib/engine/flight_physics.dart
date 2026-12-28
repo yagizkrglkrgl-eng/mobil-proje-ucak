@@ -27,6 +27,9 @@ class FlightPhysicsEngine {
 
   static const double minGlideSpeed = 19.0;
   static const double maxGasSpeed = 66.0;
+  static const double takeoffSpeed = 24.0;
+  static const double autoLiftSpeed = 38.0;
+  static const double runwayY = 2.0;
   static const double maxAltitude = 165.0;
   static const double groundCollisionY = 1.8;
   static const double airplaneRadius = 2.3;
@@ -60,71 +63,113 @@ class FlightPhysicsEngine {
     state.gasActive = gasPressed;
     state.fireActive = firePressed;
 
-    // 1. Sensor hedeflerini yumusak sekilde ucagin pitch/roll degerlerine yaklastir
+    // 1-4. Pistte kalkis fizigi veya havada ucus fizigi
     final double targetPitchRad =
         (targetPitchDeg.clamp(-52.0, 52.0)) * math.pi / 180.0;
     final double targetRollRad =
         (targetRollDeg.clamp(-62.0, 62.0)) * math.pi / 180.0;
-
     final double response = 1.0 - math.exp(-6.2 * clampedDt);
-    state.pitch += (targetPitchRad - state.pitch) * response;
-    state.roll += (targetRollRad - state.roll) * response;
 
-    // 2. Koordineli donus: Kanat yatisi (roll) ucagin yonunu (yaw) dogal olarak dondurur
-    final double turnRate = math.sin(state.roll) * 1.38;
-    state.yaw += turnRate * clampedDt;
-
-    // 3. Tek Gaz Butonu itisi ve aerodinamik suruklenme
     final double targetThrottle = gasPressed ? 1.0 : 0.0;
-    final double throttleRate = gasPressed ? 3.8 : 2.1;
+    final double throttleRate = gasPressed ? 4.2 : 2.2;
     state.throttle +=
         (targetThrottle - state.throttle) * (1.0 - math.exp(-throttleRate * clampedDt));
 
-    // Hedef seyir hizi: gaz basiliyken hizlanir, birakilinca yavas suzulur
-    final double baseTargetSpeed =
-        minGlideSpeed + (maxGasSpeed - minGlideSpeed) * state.throttle;
-    // Dalis hiz kazandirir, dik tirmanis hiz azaltir
-    final double gravitySpeedEffect = -math.sin(state.pitch) * 16.0;
-    final double accel = (baseTargetSpeed - state.speed) * 1.9 + gravitySpeedEffect;
-    state.speed = (state.speed + accel * clampedDt).clamp(15.0, 78.0);
-
-    // 4. Pozisyonu 3D ileri vektoru boyunca guncelle
-    final basis = Basis3D.fromYawPitchRoll(state.yaw, state.pitch, state.roll);
-    // Gaz kapaliyken cok hafif dogal suzulme dususu (gercekci ucak hissi)
-    final double glideSink = gasPressed ? 0.0 : -1.8 * clampedDt;
-
-    final Vec3 delta = Vec3(
-      basis.forward.x * state.speed * clampedDt,
-      basis.forward.y * state.speed * clampedDt + glideSink,
-      basis.forward.z * state.speed * clampedDt,
-    );
-
-    Vec3 nextPos = state.position + delta;
-    state.distanceTraveled += delta.length;
-
-    // Tavan irtifa siniri (haritadan cok uzaklasip gorus kaybini onler)
-    if (nextPos.y > maxAltitude) {
-      nextPos = Vec3(nextPos.x, maxAltitude, nextPos.z);
-      if (state.pitch > 0) {
-        state.pitch *= 0.92;
+    Basis3D basis;
+    if (state.onGround) {
+      // Pistte gaz ile hizlanma, gaz birakilinca tekerlek surtunmesiyle yavaslama
+      if (gasPressed) {
+        state.speed = (state.speed + 26.0 * clampedDt).clamp(0.0, maxGasSpeed);
+      } else {
+        state.speed = (state.speed - 18.0 * clampedDt).clamp(0.0, maxGasSpeed);
       }
-    }
 
-    // Harita dis sinir yumusak sinirlandirmasi
-    final double maxRange = map.halfExtent + 140.0;
-    if (nextPos.x.abs() > maxRange || nextPos.z.abs() > maxRange) {
-      nextPos = Vec3(
-        nextPos.x.clamp(-maxRange, maxRange),
-        nextPos.y,
-        nextPos.z.clamp(-maxRange, maxRange),
+      // Pistteyken hafif yer direksiyonu (roll ile yonlendirme)
+      if (state.speed > 2.0) {
+        final double steerFactor = (state.speed / takeoffSpeed).clamp(0.2, 1.0);
+        state.yaw += math.sin(targetRollRad) * 0.85 * steerFactor * clampedDt;
+      }
+
+      // Kanatlar pistte duz kalir; kalkis hizina ulasinca burun yukari kaldirilabilir
+      state.roll += (0.0 - state.roll) * response;
+      final bool canRotate = state.speed >= takeoffSpeed;
+      final double desiredGroundPitch =
+          canRotate ? targetPitchRad.clamp(0.0, 0.35) : 0.0;
+      state.pitch += (desiredGroundPitch - state.pitch) * response;
+
+      basis = Basis3D.fromYawPitchRoll(state.yaw, state.pitch, state.roll);
+      final Vec3 delta = Vec3(
+        basis.forward.x * state.speed * clampedDt,
+        0.0,
+        basis.forward.z * state.speed * clampedDt,
       );
+      state.position = Vec3(
+        state.position.x + delta.x,
+        runwayY,
+        state.position.z + delta.z,
+      );
+      state.distanceTraveled += delta.length;
+
+      // Kalkis kontrolu: yeterli hiz + burun yukari (veya tam gazda otomatik kalkis)
+      if ((state.speed >= takeoffSpeed && targetPitchDeg >= 5.0) ||
+          (state.speed >= autoLiftSpeed && gasPressed)) {
+        state.onGround = false;
+        state.pitch = math.max(state.pitch, 0.14);
+        state.position = Vec3(state.position.x, runwayY + 0.9, state.position.z);
+        basis = Basis3D.fromYawPitchRoll(state.yaw, state.pitch, state.roll);
+      }
+    } else {
+      // Havada gercek ucus fizigi
+      state.pitch += (targetPitchRad - state.pitch) * response;
+      state.roll += (targetRollRad - state.roll) * response;
+
+      // Koordineli donus: Kanat yatisi (roll) ucagin yonunu (yaw) dogal olarak dondurur
+      final double turnRate = math.sin(state.roll) * 1.38;
+      state.yaw += turnRate * clampedDt;
+
+      // Hedef seyir hizi: gaz basiliyken hizlanir, birakilinca yavas suzulur
+      final double baseTargetSpeed =
+          minGlideSpeed + (maxGasSpeed - minGlideSpeed) * state.throttle;
+      final double gravitySpeedEffect = -math.sin(state.pitch) * 16.0;
+      final double accel = (baseTargetSpeed - state.speed) * 1.9 + gravitySpeedEffect;
+      state.speed = (state.speed + accel * clampedDt).clamp(15.0, 78.0);
+
+      basis = Basis3D.fromYawPitchRoll(state.yaw, state.pitch, state.roll);
+      final double glideSink = gasPressed ? 0.0 : -1.8 * clampedDt;
+
+      final Vec3 delta = Vec3(
+        basis.forward.x * state.speed * clampedDt,
+        basis.forward.y * state.speed * clampedDt + glideSink,
+        basis.forward.z * state.speed * clampedDt,
+      );
+
+      Vec3 nextPos = state.position + delta;
+      state.distanceTraveled += delta.length;
+
+      // Tavan irtifa siniri
+      if (nextPos.y > maxAltitude) {
+        nextPos = Vec3(nextPos.x, maxAltitude, nextPos.z);
+        if (state.pitch > 0) {
+          state.pitch *= 0.92;
+        }
+      }
+
+      // Harita dis sinir yumusak sinirlandirmasi
+      final double maxRange = map.halfExtent + 140.0;
+      if (nextPos.x.abs() > maxRange || nextPos.z.abs() > maxRange) {
+        nextPos = Vec3(
+          nextPos.x.clamp(-maxRange, maxRange),
+          nextPos.y,
+          nextPos.z.clamp(-maxRange, maxRange),
+        );
+      }
+
+      state.position = nextPos;
     }
 
-    state.position = nextPos;
-
-    // 5. Kanat ucu ruzgar izlerini (contrail) kaydet
+    // 5. Kanat ucu ruzgar izlerini (contrail) kaydet (sadece havadayken)
     _trailTimer += clampedDt;
-    if (_trailTimer >= 0.045) {
+    if (!state.onGround && _trailTimer >= 0.045) {
       _trailTimer = 0.0;
       final leftTip = basis.localToWorld(state.position, const Vec3(-3.3, 0.0, -0.7));
       final rightTip = basis.localToWorld(state.position, const Vec3(3.3, 0.0, -0.7));
@@ -203,7 +248,7 @@ class FlightPhysicsEngine {
     }
 
     // 7. Zemin veya bina carpismasi kontrolu
-    if (state.position.y <= groundCollisionY) {
+    if (!state.onGround && state.position.y <= groundCollisionY) {
       state.position = Vec3(state.position.x, groundCollisionY, state.position.z);
       state.crashed = true;
       state.crashReason = 'Zemine carpildi!';

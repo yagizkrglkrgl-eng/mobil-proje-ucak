@@ -1,0 +1,18 @@
+# Flutter / Dart build artifacts
+flight_sim_app/.dart_tool/
+flight_sim_app/.flutter-plugins
+flight_sim_app/.flutter-plugins-dependencies
+flight_sim_app/.packages
+flight_sim_app/build/
+flight_sim_app/ios/Flutter/ephemeral/
+flight_sim_app/ios/Pods/
+flight_sim_app/windows/flutter/ephemeral/
+
+# Python / IDE / OS
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.iml
+.idea/
+.vscode/
